@@ -5,11 +5,17 @@ usage() {
   echo "Uso: $0 [opcoes] <arquivo.md> [saida.pdf]"
   echo "Opcoes:"
   echo "  --avoid-table-page-break   Evita que tabelas e titulos sejam divididos entre paginas"
+  echo "  --landscape, --paisagem    Gera o PDF em orientacao paisagem (folha deitada)"
+  echo "  --max-pages N              Limita o PDF as N primeiras paginas (inteiro >= 1)"
   echo "Exemplo:"
   echo "  $0 --avoid-table-page-break requisitos-migracao-infraestrutura.md"
+  echo "  $0 --landscape relatorio.md"
+  echo "  $0 --max-pages 1 relatorio.md"
 }
 
 AVOID_BREAK=0
+LANDSCAPE=0
+MAX_PAGES=""
 INPUT_MD=""
 OUTPUT_PDF=""
 
@@ -18,6 +24,19 @@ while [[ $# -gt 0 ]]; do
     --avoid-table-page-break)
       AVOID_BREAK=1
       shift
+      ;;
+    --landscape|--paisagem)
+      LANDSCAPE=1
+      shift
+      ;;
+    --max-pages)
+      if [ $# -lt 2 ]; then
+        echo "Erro: --max-pages requer um numero (ex.: --max-pages 1)"
+        usage
+        exit 1
+      fi
+      MAX_PAGES="$2"
+      shift 2
       ;;
     -h|--help)
       usage
@@ -51,6 +70,17 @@ fi
 if ! command -v google-chrome >/dev/null 2>&1; then
   echo "Erro: google-chrome nao encontrado no PATH."
   exit 1
+fi
+
+if [ -n "$MAX_PAGES" ]; then
+  if ! [[ "$MAX_PAGES" =~ ^[1-9][0-9]*$ ]]; then
+    echo "Erro: --max-pages deve ser um inteiro >= 1 (recebido: '$MAX_PAGES')."
+    exit 1
+  fi
+  if ! command -v gs >/dev/null 2>&1; then
+    echo "Erro: --max-pages requer o Ghostscript (gs) no PATH."
+    exit 1
+  fi
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -102,10 +132,19 @@ if [ "$AVOID_BREAK" -eq 1 ]; then
   fi
 fi
 
+# Deve vir por ultimo para que o `@page { size }` sobrescreva o do CSS base.
+if [ "$LANDSCAPE" -eq 1 ]; then
+  LANDSCAPE_CSS="$SCRIPT_DIR/landscape.css"
+  if [ -f "$LANDSCAPE_CSS" ]; then
+    PANDOC_ARGS+=("--css" "$LANDSCAPE_CSS")
+  fi
+fi
+
 mkdir -p "$(dirname "$OUTPUT_PDF")"
 
 TMP_HTML="$(mktemp "${TMPDIR:-/tmp}/md2pdf-vscode.XXXXXX.html")"
-trap 'rm -f "$TMP_HTML"' EXIT
+TMP_PDF=""
+trap 'rm -f "$TMP_HTML" "$TMP_PDF"' EXIT
 
 pandoc "$INPUT_MD" "${PANDOC_ARGS[@]}" --output "$TMP_HTML"
 
@@ -120,5 +159,16 @@ google-chrome \
   --no-pdf-header-footer \
   --print-to-pdf="$OUTPUT_ABS" \
   "$HTML_URI" >/dev/null 2>&1
+
+# Recorta o PDF as N primeiras paginas (Ghostscript clampa se N > total).
+if [ -n "$MAX_PAGES" ]; then
+  TMP_PDF="$(mktemp "${TMPDIR:-/tmp}/md2pdf-slice.XXXXXX.pdf")"
+  gs -sDEVICE=pdfwrite -dNOPAUSE -dBATCH -dQUIET \
+     -dFirstPage=1 -dLastPage="$MAX_PAGES" \
+     -sOutputFile="$TMP_PDF" "$OUTPUT_ABS"
+  mv "$TMP_PDF" "$OUTPUT_ABS"
+  TMP_PDF=""
+  echo "PDF limitado as $MAX_PAGES primeira(s) pagina(s)."
+fi
 
 echo "PDF gerado em: $OUTPUT_ABS"

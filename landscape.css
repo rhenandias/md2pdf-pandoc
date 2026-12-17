@@ -1,0 +1,11 @@
+/* Orientacao paisagem — habilitada pela flag --landscape do md2pdf.sh.
+   Sobrescreve o `size` definido no vscode-preview.css (a regra que vem
+   por ultimo no cascade vence) e alarga o corpo para aproveitar a
+   largura extra da folha (util para tabelas com muitas colunas). */
+@page {
+  size: A4 landscape;
+}
+
+body {
+  max-width: 1180px;
+}

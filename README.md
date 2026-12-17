@@ -6,11 +6,14 @@ Ferramenta simples para converter Markdown (`.md`) em PDF com visual parecido co
 
 - `md2pdf.sh`: script principal de conversão.
 - `vscode-preview.css`: estilo aplicado ao HTML antes da impressão em PDF.
+- `avoid-page-break.css`: estilo opcional que evita quebra de tabelas/títulos (flag `--avoid-table-page-break`).
+- `landscape.css`: estilo opcional que gera o PDF em paisagem (flag `--landscape`).
 
 ## Requisitos
 
 - `pandoc`
 - `google-chrome` (modo headless)
+- `ghostscript` (`gs`) — opcional, necessário apenas para a flag `--max-pages`
 
 ## Instalação (Ubuntu/Debian)
 
@@ -41,6 +44,26 @@ Você também pode passar a flag `--avoid-table-page-break` se quiser que o scri
 ```bash
 ./md2pdf.sh --avoid-table-page-break workspace/seu_arquivo.md
 ```
+
+Para gerar o PDF em orientação paisagem (folha deitada — útil para tabelas largas), use `--landscape` (ou `--paisagem`). As flags podem ser combinadas:
+
+```bash
+./md2pdf.sh --landscape workspace/seu_arquivo.md
+./md2pdf.sh --landscape --avoid-table-page-break workspace/seu_arquivo.md
+```
+
+Para limitar o PDF às primeiras `N` páginas, use `--max-pages N` (útil, por exemplo, para compartilhar apenas a página de uma tabela-resumo). O PDF é gerado normalmente e, em seguida, recortado com o Ghostscript:
+
+```bash
+./md2pdf.sh --max-pages 1 workspace/seu_arquivo.md
+./md2pdf.sh --landscape --max-pages 1 workspace/seu_arquivo.md
+```
+
+Observações sobre `--max-pages`:
+
+- Aceita apenas um inteiro `>= 1`; sempre recorta a partir da página 1 (`1..N`).
+- Requer o `ghostscript` (`gs`) instalado. Se `N` for maior que o total de páginas, o PDF completo é mantido.
+- O mapeamento entre o conteúdo do `.md` e o número de páginas do PDF é determinado pela renderização (fonte, margens, tamanho da folha, quebras de página). Prefira ancorar o conteúdo desejado com quebras explícitas (ex.: `<div style="page-break-before: always;"></div>`) para tornar o corte previsível.
 
 Para definir uma saída customizada (ignorando a pasta `output/`):
 
